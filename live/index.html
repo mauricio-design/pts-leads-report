@@ -153,6 +153,11 @@ thead tr:first-child th:first-child{text-align:left;position:sticky;left:0;backg
 
 <div id="callsView" style="display:none">
   <div class="sub" id="crSub"></div>
+  <div class="cr-ctrl" id="crDirBar" style="margin-top:8px">
+    <span class="cr-fchip on" id="crDirOut" onclick="crDirSet('out')">&#128228; Outbound (funnel)</span>
+    <span class="cr-fchip" id="crDirIn" onclick="crDirSet('in')">&#128242; Inbound (returned calls)</span>
+  </div>
+  <div id="crOutWrap">
   <h2 class="sh">Summary</h2>
   <div class="cards" id="crKpis"></div>
   <h2 class="sh">Funnel by follow-up (cn1 &rarr; cn10)</h2>
@@ -179,6 +184,21 @@ thead tr:first-child th:first-child{text-align:left;position:sticky;left:0;backg
   <div class="cr-ctrl" style="margin-top:-4px"><span class="cr-count" id="crCount"></span><div class="cr-pgbar" id="crPgbar"></div></div>
   <div class="hscroll"><table id="crJourney"><thead><tr id="crHead"></tr></thead><tbody id="crBody"></tbody></table></div>
   <div class="notes" id="crNotes"></div>
+  </div>
+  <div id="crInWrap" style="display:none">
+    <h2 class="sh">Inbound summary</h2>
+    <div class="cards" id="criKpis"></div>
+    <h2 class="sh">Returned calls (leads who called us back)</h2>
+    <div class="cr-ctrl">
+      <input class="cr-search" id="criQ" placeholder="Search by name or phone..." oninput="criPage=1;criRender()">
+      <span style="flex:1"></span>
+      <span class="cr-count" id="criCount"></span><div class="cr-pgbar" id="criPgbar"></div>
+    </div>
+    <div class="hscroll"><table><thead><tr>
+      <th style="text-align:left">Date</th><th style="text-align:left">Lead</th><th>Returned FU</th><th>Outcome</th><th>Interest</th><th>Duration</th><th>Funnel effect</th>
+    </tr></thead><tbody id="criBody"></tbody></table></div>
+    <div class="notes" id="criNotes"></div>
+  </div>
 </div>
 
 <div class="overlay" id="overlay" onclick="closeModal()"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b id="modalTitle"></b><span class="x" onclick="closeModal()">&#10005;</span></div><div class="modalbody" id="modalBody"></div></div></div>
@@ -420,6 +440,37 @@ function crDetail(key,cn){const o=CR_L[key];const c=o.cn[cn];const d=c.det;
   document.getElementById('modalTitle').innerHTML=crEsc(o.name||'')+' &middot; <span style="color:'+(CR_OCOL[c.oc]||'#94a0c0')+'">cn'+cn+' &mdash; '+crEsc(c.oc||'no outcome')+'</span>';
   let h='<div class="cr-metarow"><span class="cr-pill">\u{1F4DE} <b>'+crEsc(o.phone||'')+'</b></span><span class="cr-pill">\u{1F4C5} <b>'+(d&&d.dt?new Date(d.dt).toLocaleString():'\u2014')+'</b></span><span class="cr-pill">\u23f1\ufe0f <b>'+(d&&d.du!=null?d.du+'s':'\u2014')+'</b></span>'+(d&&d.au?'<span class="cr-pill">\u{1F50A} <a href="'+crEsc(d.au)+'" target="_blank" style="color:var(--accent)">audio</a></span>':'')+'</div>';
   const A=[['Call Outcome (agent)',c.oc],['Outcome Reason',d&&d.or],['Interest Level (agent)',d&&d.il],['Follow Up Needed / Date',d?((d.fn||'\u2014')+(c.fu?(' \u00b7 '+c.fu):'')):null],['AI Bot Notes (agent)',d&&d.an],['Summary',d&&d.su],['Transcript',d&&d.tx]];
+  for(const a of A){if(a[1]==null||a[1]==='')continue;h+='<div class="cr-agent"><div class="al">'+a[0]+'</div><div class="av">'+crEsc(a[1])+'</div></div>';}
+  document.getElementById('modalBody').innerHTML=h;document.getElementById('overlay').style.display='flex';}
+
+// ===== INBOUND (returned calls - quarter aug-sep rows written by the ingester) =====
+let crDir='out',CRI_LOADED=false,CRI_ROWS=[],criPage=1;const CRI_PS=50;
+function crDirSet(d){crDir=d;document.getElementById('crDirOut').classList.toggle('on',d==='out');document.getElementById('crDirIn').classList.toggle('on',d==='in');document.getElementById('crOutWrap').style.display=(d==='out')?'':'none';document.getElementById('crInWrap').style.display=(d==='in')?'':'none';if(d==='in')loadInbound(false);}
+async function criSb(){let all=[],off=0;for(let i=0;i<30;i++){const u=SUPA_URL+"/rest/v1/call_results?select=id,lead_id,phone,lead_name,call_number,campaign,call_outcome,outcome_reason,interest_level,follow_up_needed,ai_bot_notes,call_summary,call_duration_seconds,call_temporary_download_link,call_date_execution,call_transcript,ended_reason&quarter=eq.aug-sep&campaign=ilike.*Inbound*&order=id.desc&limit=1000&offset="+off;const r=await fetch(u,{headers:{apikey:SUPA_ANON,Authorization:"Bearer "+SUPA_ANON}});if(!r.ok)throw new Error("call_results HTTP "+r.status+" "+(await r.text()).slice(0,120));const rows=await r.json();all=all.concat(rows);if(rows.length<1000)break;off+=1000;}return all;}
+async function loadInbound(force){if(CRI_LOADED&&!force)return;CRI_LOADED=true;const nb=document.getElementById('criNotes');nb.innerHTML='\u23f3 Loading inbound calls from Supabase...';
+  try{CRI_ROWS=await criSb();criKpisRender();criRender();}
+  catch(e){CRI_LOADED=false;nb.innerHTML='\u26a0\ufe0f Error loading inbound calls: '+crEsc(e.message);}}
+function criKpisRender(){const tot=CRI_ROWS.length;const matched=CRI_ROWS.filter(r=>r.lead_id).length;const unk=tot-matched;const stop=CRI_ROWS.filter(r=>r.lead_id&&r.call_outcome&&CR_TERMINAL.has(r.call_outcome)).length;const hot=CRI_ROWS.filter(r=>r.call_outcome==='Booked'||r.call_outcome==='Transfered'||r.call_outcome==='Transferred').length;
+  document.getElementById('criKpis').innerHTML=[['Returned calls',tot.toLocaleString(),'#4f8cff'],['Matched to a lead',matched.toLocaleString(),'#22c55e'],['Unknown callers',unk.toLocaleString(),'#64748b'],['Stopped the funnel',stop.toLocaleString(),'#a855f7'],['Booked / Transfer',hot.toLocaleString(),'#22c55e']].map(a=>'<div class="kc" style="border-top-color:'+a[2]+'"><div class="v">'+a[1]+'</div><div class="l">'+a[0]+'</div></div>').join('');}
+function criRender(){const q=(document.getElementById('criQ').value||'').trim().toLowerCase();let rows=CRI_ROWS;if(q)rows=rows.filter(r=>((r.lead_name||'').toLowerCase().includes(q)||(''+(r.phone||'')).includes(q)));
+  const N=rows.length,M=Math.max(1,Math.ceil(N/CRI_PS));if(criPage>M)criPage=M;if(criPage<1)criPage=1;const start=(criPage-1)*CRI_PS,shown=rows.slice(start,start+CRI_PS);
+  document.getElementById('criCount').textContent=(N?start+1:0)+'\u2013'+(start+shown.length)+' of '+N.toLocaleString()+' inbound calls';
+  document.getElementById('criPgbar').innerHTML='<button class="cr-pgbtn" '+(criPage<=1?'disabled':'')+' onclick="criPage=1;criRender()">\u00ab</button><button class="cr-pgbtn" '+(criPage<=1?'disabled':'')+' onclick="criPage--;criRender()">\u2039 Prev</button><span class="cr-pginfo">Page '+criPage+' / '+M+'</span><button class="cr-pgbtn" '+(criPage>=M?'disabled':'')+' onclick="criPage++;criRender()">Next \u203a</button><button class="cr-pgbtn" '+(criPage>=M?'disabled':'')+' onclick="criPage='+M+';criRender()">\u00bb</button>';
+  let h='';for(const r of shown){const oc=r.call_outcome;const bg=oc?(CR_OCOL[oc]||'#3a3f52'):'#3a3f52';const lb=oc?crEsc(CR_OSHORT[oc]||oc):'?';
+    const eff=!r.lead_id?['Unknown \u00b7 not processed','#64748b']:(oc&&CR_TERMINAL.has(oc)?['\u26d4 Funnel STOPPED','#a855f7']:['\u25b6 Funnel continues','#22c55e']);
+    h+='<tr><td style="text-align:left;white-space:nowrap">'+(r.call_date_execution?new Date(r.call_date_execution).toLocaleString():'\u2014')+'</td>'
+    +'<td style="text-align:left">'+(r.lead_id?'<a href="https://crm.zoho.com/crm/org55336697/tab/Leads/'+r.lead_id+'" target="_blank" style="color:var(--accent);text-decoration:none;font-weight:600">'+crEsc(r.lead_name||'(no name)')+'</a>':crEsc(r.lead_name||'(unknown)'))+'<div style="color:var(--mut);font-size:11px">'+crEsc(r.phone||'')+'</div></td>'
+    +'<td><span class="cr-oc" style="background:#2a3147;color:#cdd5ec" title="Follow-up number the lead called back">FU'+(r.call_number||'?')+'</span></td>'
+    +'<td><span class="cr-oc" style="background:'+bg+'" onclick="criDetail('+r.id+')" title="Click for full call detail">'+lb+'</span></td>'
+    +'<td>'+crEsc(r.interest_level||'\u2014')+'</td>'
+    +'<td>'+(r.call_duration_seconds!=null?r.call_duration_seconds+'s':'\u2014')+'</td>'
+    +'<td><span class="cr-stbadge" style="background:'+eff[1]+'22;color:'+eff[1]+'">'+eff[0]+'</span></td></tr>';}
+  document.getElementById('criBody').innerHTML=h||'<tr><td colspan="7" style="padding:30px;color:var(--mut)">No inbound calls yet. When a lead returns a missed call to any follow-up number, Connie answers and the call shows up here.</td></tr>';
+  document.getElementById('criNotes').innerHTML='<b>How to read this.</b> Each row is a call a lead made BACK to one of our follow-up numbers (Connie answered). <b>Returned FU</b> = which follow-up number they called back. Inbound calls NEVER advance the ladder; a terminal outcome (Booked / Transfer / Not Interested / Disqualified / Wrong Number) <b>cancels the pending scheduled calls</b> for that lead (\u26d4). Non-terminal outcomes leave the existing schedule untouched (\u25b6). Unknown callers are stored with audio + transcript but not processed. Click an outcome chip for the full detail. Switch back with the Outbound chip above.';}
+function criDetail(id){const r=CRI_ROWS.find(x=>x.id===id);if(!r)return;
+  document.getElementById('modalTitle').innerHTML=crEsc(r.lead_name||'(unknown)')+' \u00b7 <span style="color:'+(CR_OCOL[r.call_outcome]||'#94a0c0')+'">INBOUND FU'+(r.call_number||'?')+' \u2014 '+crEsc(r.call_outcome||'no outcome')+'</span>';
+  let h='<div class="cr-metarow"><span class="cr-pill">\u{1F4DE} <b>'+crEsc(r.phone||'')+'</b></span><span class="cr-pill">\u{1F4C5} <b>'+(r.call_date_execution?new Date(r.call_date_execution).toLocaleString():'\u2014')+'</b></span><span class="cr-pill">\u23f1\ufe0f <b>'+(r.call_duration_seconds!=null?r.call_duration_seconds+'s':'\u2014')+'</b></span>'+(r.call_temporary_download_link?'<span class="cr-pill">\u{1F50A} <a href="'+crEsc(r.call_temporary_download_link)+'" target="_blank" style="color:var(--accent)">audio</a></span>':'')+'</div>';
+  const A=[['Campaign',r.campaign],['Ended reason (telephony)',r.ended_reason],['Call Outcome (agent)',r.call_outcome],['Outcome Reason',r.outcome_reason],['Interest Level (agent)',r.interest_level],['Follow Up Needed',r.follow_up_needed],['AI Bot Notes (agent)',r.ai_bot_notes],['Summary',r.call_summary],['Transcript',r.call_transcript]];
   for(const a of A){if(a[1]==null||a[1]==='')continue;h+='<div class="cr-agent"><div class="al">'+a[0]+'</div><div class="av">'+crEsc(a[1])+'</div></div>';}
   document.getElementById('modalBody').innerHTML=h;document.getElementById('overlay').style.display='flex';}
 
