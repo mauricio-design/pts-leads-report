@@ -123,6 +123,10 @@ thead tr:first-child th:first-child{text-align:left;position:sticky;left:0;backg
 <div id="leadsView">
   <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px"><span style="color:var(--mut);font-size:12px">&#128455; Layout:</span><select id="lySel" onchange="lySet(this.value)" style="background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;cursor:pointer"></select></div>
   <div class="tabs" id="tabs"></div><div class="ochips" id="owners"></div><div id="tagbar" style="margin:2px 0 6px"></div>
+  <div class="cr-ctrl" id="a2wCtrl" style="display:none">
+    <span style="color:var(--mut);font-size:12px">&#128225; <b>Cold cadence</b> &mdash; push Marketing Funnel leads into <b>Aware</b> to start the 2 texts + 2 calls sequence.</span>
+    <button class="iav-btn" id="a2wBtn" onclick="a2wOpen()">&#128225; SEND TO AWARE</button>
+  </div>
   <div class="cr-ctrl" id="cqCtrl" style="display:none">
     <span style="color:var(--mut);font-size:12px">&#128222; <b>Call Queue</b> &mdash; select AI-owned leads from any cell popup and send them to the calling funnel (Inbound MQL).</span>
     <span style="flex:1"></span>
@@ -203,7 +207,7 @@ thead tr:first-child th:first-child{text-align:left;position:sticky;left:0;backg
 
 <div class="overlay" id="overlay" onclick="closeModal()"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b id="modalTitle"></b><span class="x" onclick="closeModal()">&#10005;</span></div><div class="modalbody" id="modalBody"></div></div></div>
 <div class="overlay" id="iavOverlay"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b id="iavTitle">&#129302; IA Verification</b><span class="x" onclick="iavClose()">&#10005;</span></div><div class="modalbody" id="iavBody"></div></div></div>
-<div class="overlay" id="cqOverlay"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b id="cqTitle">&#128222; Call Queue</b><span class="x" onclick="cqClose()">&#10005;</span></div><div class="modalbody" id="cqBody"></div></div></div>
+<div class="overlay" id="a2wOverlay"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b>&#128225; Send to Aware</b><span class="x" onclick="a2wClose()">&#10005;</span></div><div class="modalbody" id="a2wBody"></div></div></div><div class="overlay" id="cqOverlay"><div class="modal" onclick="event.stopPropagation()"><div class="modalhdr"><b id="cqTitle">&#128222; Call Queue</b><span class="x" onclick="cqClose()">&#10005;</span></div><div class="modalbody" id="cqBody"></div></div></div>
 </div>
 <script>
 let LEADS=[],DEALS=[];const LEADS_URL="https://n8n.pts-automation.cloud/webhook/report-leads-live",DEALS_URL="https://n8n.pts-automation.cloud/webhook/report-deals-live";
@@ -280,9 +284,9 @@ const LAYERS=[["All","All Leads"],["Sales","Sales Owned"],["AI","AI Owned"],["Ot
 let lLayer="All", lSel=new Set(), lExpanded=new Set(), lTagSel=new Set(), lGroupC=new Set();
 let lLayout="Standard";const LY_OPTS=["Standard","Marketing Funnel"];
 let LEADS_MF=[],MF_LOADED=false,MF_COUNT=null;
-const MFP=["Buying Window Closed","Aware","Activated (MQL)"];
-const MFPCOL={"Buying Window Closed":"#7fb4ff","Aware":"#ec4899","Activated (MQL)":"#22c55e"};
-const MFPDESC={"Buying Window Closed":"Parked pool \u2014 imported leads waiting for marketing","Aware":"Engaged with marketing content","Activated (MQL)":"Marketing qualified \u2014 ready for sales"};
+const MFP=["Unaware","Aware","Activated (MQL)","OPT OUT","No response"];
+const MFPCOL={"Unaware":"#a855f7","Aware":"#7fb4ff","Activated (MQL)":"#eab308","OPT OUT":"#6b7280","No response":"#f97316"};
+const MFPDESC={"Unaware":"Imported pool - not contacted yet","Aware":"In the cold cadence - 2 texts + 2 calls","Activated (MQL)":"Marketing qualified - ready for sales","OPT OUT":"Asked us to stop - no further contact","No response":"Finished the cadence with no answer"};
 const MFG=["Marketing Funnel"];const MFS={"Marketing Funnel":MFP};const MFGCOL={"Marketing Funnel":"#e879f9"};
 function lyOf(x){return x.ly==="Marketing Funnel"?"Marketing Funnel":"Standard";}
 function lyBase(){return lLayout==="Marketing Funnel"?LEADS_MF:LEADS.filter(x=>lyOf(x)!=="Marketing Funnel");}
@@ -339,10 +343,10 @@ function lRender(){const B=lyBase();
   document.getElementById("years").innerHTML=yearsHTML(dAll);
   document.getElementById("insight").innerHTML=MF?insightHTML(d,MFG,MFS,META.ratings):insightHTML(d,LGROUPS,LSTAGES,META.ratings);
   document.getElementById("heat").innerHTML=MF?heatHTML(d,MFG,MFS,META.ratings,META.tiers,"lDrill",lExpanded,"lToggleTier",MFGCOL,lGroupC,"lToggleGroup"):heatHTML(d,LGROUPS,LSTAGES,META.ratings,META.tiers,"lDrill",lExpanded,"lToggleTier",LGCOL,lGroupC,"lToggleGroup");
-  document.getElementById("plan").innerHTML=MF?'<div class="notes"><b>Marketing Funnel view.</b> Treatment Plan and Recycle apply to the Standard layout only. Stages mirror the Zoho Marketing Funnel: Buying Window Closed (parked pool) &rarr; Aware &rarr; Activated (MQL).</div>':lPlanHTML(d);
+  document.getElementById("plan").innerHTML=MF?'<div class="notes"><b>Marketing Funnel view.</b> Treatment Plan and Recycle apply to the Standard layout only. Stages mirror the Zoho Marketing Funnel: Unaware (pool) &rarr; <b>Aware</b> (cold cadence: 2 texts + 2 calls) &rarr; Activated (MQL). Leads that ask us to stop go to <b>OPT OUT</b>; those who never answer end in <b>No response</b>. Use <b>SEND TO AWARE</b> to push leads into the cadence.</div>':lPlanHTML(d);
   document.getElementById("recycle").innerHTML=MF?'':lRecycleHTML(d);
   document.getElementById("notes").innerHTML=`<b>Leads \u2014 data notes.</b> Source: Zoho CRM (live). <b>Funnel (days)</b> recalculates live. Everything reacts to the owner toggles. <b>Tiers start collapsed</b> \u2014 click a tier header (\u25b8) to expand it into its individual ratings. Click any cell <b>or any total</b> (row / tier / group / column) to open its leads. <b>Filter by Zoho tags</b> and <b>collapse stage groups</b> (click a Group Total row) above. <b>Leads by Year</b> cards are clickable \u2014 click a year to exclude/include it everywhere (funnel, tiers, heatmap, popups). Links to Zoho.`;
-  const _cq=document.getElementById("cqCtrl");if(_cq)_cq.style.display=(lLayer==="AI"&&lLayout==="Standard")?"flex":"none";
+  const _cq=document.getElementById("cqCtrl");if(_cq)_cq.style.display=(lLayer==="AI"&&lLayout==="Standard")?"flex":"none";const _a2w=document.getElementById("a2wCtrl");if(_a2w)_a2w.style.display=MF?"flex":"none";
   if((lLayer!=="AI"||lLayout!=="Standard")&&typeof cqMode!=="undefined"&&cqMode){cqMode=false;cqSel=new Map();document.getElementById("cqBar").style.display="none";document.getElementById("cqBtn").classList.remove("on");}}
 
 // ===== DEALS =====
@@ -673,6 +677,94 @@ async function cqSend(){
 }
 function cqFinish(){cqClose();cqMode=false;cqSel=new Map();document.getElementById('cqBar').style.display='none';document.getElementById('cqBtn').classList.remove('on');}
 
+
+
+/* ===== SEND TO AWARE (cold cadence del Marketing Funnel) ===== */
+var A2W_URL="https://n8n.pts-automation.cloud/webhook/mkt-send-to-aware",A2W_TOKEN="pts-mkt-2026",A2W_CAP=500;
+var a2wItems=[];
+function a2wClose(){document.getElementById('a2wOverlay').style.display='none';}
+function a2wShow(h){document.getElementById('a2wBody').innerHTML=h;document.getElementById('a2wOverlay').style.display='flex';}
+function a2wEsc(t){return crEsc(t==null?'':String(t));}
+function a2wOpen(){
+  var d=lFlt(),n=d.length;
+  var h='<div class="iav-step"><b>Step 1 of 2 &mdash; Pick the leads</b>'
+   +'<div style="color:var(--mut);font-size:12.5px;margin:6px 0 12px">Each lead gets <b>2 text messages and 2 calls</b> over about 8 business days. '
+   +'They bounce through <b>Unaware</b> first (silently) and then into <b>Aware</b>, so the automation always fires &mdash; even if the lead was already in Aware. '
+   +'Max <b>'+A2W_CAP+'</b> per batch.</div>'
+   +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'
+   +'<button class="iav-btn" onclick="a2wUseFilter()">Use the '+n.toLocaleString()+' lead(s) currently in view</button>'
+   +'<button class="iav-btn" onclick="a2wCsvUI()">Upload / paste a CSV</button></div>'
+   +'<div id="a2wPick"></div></div>';
+  a2wShow(h);
+}
+function a2wUseFilter(){
+  var d=lFlt().filter(function(o){return o&&o.id;});
+  if(d.length>A2W_CAP){document.getElementById('a2wPick').innerHTML='<div style="color:#ef4444;font-size:13px">'
+    +d.length.toLocaleString()+' leads in view &mdash; that is over the '+A2W_CAP+' cap. Narrow the filter (stage, tier, year) and try again.</div>';return;}
+  a2wItems=d.map(function(o){return {lead_id:String(o.id),name:o.n||''};});
+  a2wConfirm('the '+a2wItems.length.toLocaleString()+' lead(s) currently in view',0);
+}
+function a2wCsvUI(){
+  document.getElementById('a2wPick').innerHTML=
+   '<div style="font-size:12.5px;color:var(--mut);margin-bottom:6px">The CSV needs a <b>name</b> column and a <b>phone</b> column. '
+   +'No Zoho id needed &mdash; we look each lead up by phone. A header row is optional.</div>'
+   +'<input type="file" id="a2wFile" accept=".csv,text/csv" onchange="a2wFileRead(this)" style="margin-bottom:8px">'
+   +'<div style="font-size:12px;color:var(--mut);margin:4px 0">or paste it here:</div>'
+   +'<textarea class="cr-search" id="a2wCsv" rows="7" style="width:100%;max-width:none;font-family:monospace" placeholder="John Smith,7065551234&#10;Jane Doe,4045559876"></textarea>'
+   +'<div style="margin-top:8px"><button class="iav-go" onclick="a2wCsvParse()">Read the CSV</button></div>'
+   +'<div id="a2wCsvMsg" style="font-size:12.5px;margin-top:8px"></div>';
+}
+function a2wFileRead(el){var f=el.files&&el.files[0];if(!f)return;var r=new FileReader();
+  r.onload=function(){document.getElementById('a2wCsv').value=r.result;a2wCsvParse();};r.readAsText(f);}
+function a2wCsvParse(){
+  var raw=(document.getElementById('a2wCsv').value||'').trim();
+  if(!raw){document.getElementById('a2wCsvMsg').innerHTML='<span style="color:#ef4444">Nothing to read.</span>';return;}
+  var lines=raw.split(/\r?\n/).filter(function(l){return l.trim();});
+  var out=[],bad=0;
+  for(var i=0;i<lines.length;i++){
+    var c=lines[i].split(/[,;\t]/).map(function(x){return x.trim().replace(/^"|"$/g,'');});
+    var name='',phone='';
+    for(var j=0;j<c.length;j++){var dg=c[j].replace(/\D/g,'');if(dg.length>=10&&!phone)phone=dg.slice(-10);else if(!name&&/[a-zA-Z]{2}/.test(c[j]))name=c[j];}
+    if(!phone){bad++;continue;}
+    out.push({name:name,phone:phone});
+  }
+  if(!out.length){document.getElementById('a2wCsvMsg').innerHTML='<span style="color:#ef4444">No usable rows &mdash; every line needs a phone with at least 10 digits.</span>';return;}
+  if(out.length>A2W_CAP){document.getElementById('a2wCsvMsg').innerHTML='<span style="color:#ef4444">'+out.length+' rows &mdash; the cap is '+A2W_CAP+' per batch.</span>';return;}
+  a2wItems=out;
+  document.getElementById('a2wCsvMsg').innerHTML='<b>'+out.length+'</b> row(s) read'+(bad?', <span style="color:#f97316">'+bad+' skipped (no phone)</span>':'')+'.';
+  a2wConfirm(out.length+' lead(s) from the CSV',bad);
+}
+function a2wConfirm(what,skipped){
+  var prev=a2wItems.slice(0,12).map(function(o){return '<li>'+a2wEsc(o.name||'(no name)')+(o.phone?' &middot; '+a2wEsc(o.phone):'')+'</li>';}).join('');
+  var more=a2wItems.length>12?'<li style="color:var(--mut)">and '+(a2wItems.length-12)+' more&hellip;</li>':'';
+  document.getElementById('a2wPick').innerHTML=
+   '<div style="margin-top:10px"><b>Step 2 of 2 &mdash; Confirm</b>'
+   +'<div style="font-size:12.5px;color:var(--mut);margin:6px 0">About to send <b>'+what+'</b> into the cold cadence.'+(skipped?' <span style="color:#f97316">'+skipped+' CSV row(s) skipped &mdash; no usable phone.</span>':'')+'</div>'
+   +'<ul style="font-size:12.5px;margin:6px 0 10px 18px">'+prev+more+'</ul>'
+   +'<div style="font-size:12px;color:var(--mut);margin-bottom:8px">Leads outside the Marketing Funnel are skipped, and a phone that matches more than one lead is reported instead of guessed.</div>'
+   +'<button class="iav-btn" onclick="a2wRun(true)">Dry run (change nothing)</button> '
+   +'<button class="iav-go" onclick="a2wRun(false)">Send to Aware</button>'
+   +'<div id="a2wOut" style="margin-top:12px"></div></div>';
+}
+function a2wRun(dry){
+  var box=document.getElementById('a2wOut');
+  box.innerHTML='<div style="font-size:12.5px;color:var(--mut)">'+(dry?'Simulating':'Sending')+'&hellip;</div>';
+  fetch(A2W_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({token:A2W_TOKEN,dry_run:!!dry,items:a2wItems})})
+  .then(function(r){return r.json();}).then(function(j){
+    if(!j||j.ok===false){box.innerHTML='<div style="color:#ef4444">Error: '+a2wEsc((j&&j.error)||'unknown')+'</div>';return;}
+    var d=j.detalle||{},rows='';
+    function sec(t,arr,col){if(!arr||!arr.length)return '';
+      return '<div style="margin-top:6px;color:'+col+'"><b>'+t+' ('+arr.length+')</b><div style="font-size:12px;color:var(--mut)">'
+        +arr.slice(0,10).map(function(x){return a2wEsc((x.name||'')+(x.phone?' / '+x.phone:''));}).join(' &middot; ')
+        +(arr.length>10?' &hellip;':'')+'</div></div>';}
+    rows+=sec('Not found in Zoho',d.no_encontrados,'#f97316');
+    rows+=sec('Phone matches several leads',d.telefono_duplicado,'#f97316');
+    rows+=sec('Outside the Marketing Funnel',d.fuera_del_marketing_funnel,'#f97316');
+    box.innerHTML='<div style="font-size:13px"><b style="color:#22c55e">'+(j.dry_run?'Dry run &mdash; nothing was changed.':'Sent: '+j.enviados_a_aware+' lead(s) are now in Aware.')+'</b>'
+      +'<div style="font-size:12.5px;color:var(--mut);margin-top:4px">Ready to move: '+((d.a_mover!=null)?d.a_mover:0)+'</div>'+rows+'</div>';
+  }).catch(function(e){box.innerHTML='<div style="color:#ef4444">Network error: '+a2wEsc(e)+'</div>';});
+}
 
 async function load(){const sub=document.getElementById("sub");try{sub.textContent="\u23f3 Loading live data from Zoho\u2026";const[lr,dr]=await Promise.all([fetch(SUPA_URL+"/rest/v1/report_cache?key=eq.leads&select=payload,updated_at",{headers:{apikey:SUPA_ANON,Authorization:"Bearer "+SUPA_ANON}}).then(r=>r.json()),fetch(DEALS_URL).then(r=>r.json())]);LEADS=(lr[0]&&lr[0].payload&&lr[0].payload.leads)||[];for(const x of LEADS){if(x.s==="Buying Window Closed")x.g="Parking Stage";}DEALS=dr.deals||[];lSel=new Set(lOwnersOf("All"));dSel=new Set(DEALS.map(x=>x.o));const _upd=(lr[0]&&lr[0].updated_at)?new Date(lr[0].updated_at).toLocaleString():new Date().toLocaleString();sub.textContent=LEADS.length.toLocaleString()+" leads \u00b7 "+DEALS.length.toLocaleString()+" deals \u00b7 LIVE (Zoho, auto-sync ~10 min) \u00b7 updated "+_upd;lRender();dRender();fetch(SUPA_URL+"/rest/v1/report_cache?key=eq.leads_mf&select=payload->count",{headers:{apikey:SUPA_ANON,Authorization:"Bearer "+SUPA_ANON}}).then(r=>r.json()).then(j=>{if(j[0]&&j[0].count!=null&&!MF_LOADED){MF_COUNT=Number(j[0].count);lRender();}}).catch(function(){});}catch(e){sub.textContent="\u26a0\ufe0f Error loading live data: "+e;}}load();setInterval(load,300000);setInterval(function(){if(CR_LOADED&&document.getElementById("callsView").style.display!=="none"){CR_LOADED=false;loadCalls(true);}},300000);
 </script></body></html>
